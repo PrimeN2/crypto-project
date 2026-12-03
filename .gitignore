@@ -1,0 +1,7 @@
+.DS_Store
+/data/
+/bin/
+/docs/
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite-journal
