@@ -246,7 +246,22 @@ func (c *console) upload(ctx context.Context) error {
 	}
 	var key []byte
 	if answer == "" {
-		key = make([]byte, 32)
+		choice, err := c.ask(ctx, "Размер ключа: 1 — 128 бит, 2 — 192 бита, 3 — 256 бит (Enter — 256 бит): ", false)
+		if err != nil {
+			return err
+		}
+		var size int
+		switch strings.TrimSpace(choice) {
+		case "1":
+			size = 16
+		case "2":
+			size = 24
+		case "3", "":
+			size = 32
+		default:
+			return errors.New("выберите размер ключа 1, 2 или 3")
+		}
+		key = make([]byte, size)
 		rand.Read(key)
 		c.print("Ключ файла. Сохраните его для скачивания: %X\n", key)
 	} else {
@@ -268,7 +283,7 @@ func (c *console) download(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	path, err := c.ask(ctx, "Путь для сохранения файла: ", false)
+	path, err := c.ask(ctx, "Путь с именем нового файла (например, result.txt): ", false)
 	if err != nil {
 		return err
 	}

@@ -185,8 +185,14 @@ func (c *Client) Download(ctx context.Context, id, destination string, key []byt
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(destination); err == nil {
-		return errors.New("файл назначения уже существует")
+	if info, err := os.Lstat(destination); err == nil {
+		if info.IsDir() {
+			return fmt.Errorf("указана папка %q. Добавьте к пути имя нового файла", destination)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("по пути %q уже есть символическая ссылка. Выберите другое имя", destination)
+		}
+		return fmt.Errorf("файл %q уже существует. Выберите другое имя", destination)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -247,7 +253,7 @@ func (c *Client) Download(ctx context.Context, id, destination string, key []byt
 		return err
 	}
 	if err := os.Link(out.Name(), destination); errors.Is(err, os.ErrExist) {
-		return errors.New("файл назначения уже существует")
+		return fmt.Errorf("во время скачивания путь %q оказался занят. Выберите другое имя", destination)
 	} else if err != nil {
 		return err
 	}
