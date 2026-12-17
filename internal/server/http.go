@@ -24,6 +24,7 @@ import (
 func (s *Server) routes() {
 	s.mux.HandleFunc("POST /v1/register", s.authOperation(s.register))
 	s.mux.HandleFunc("POST /v1/login", s.authOperation(s.login))
+	s.mux.HandleFunc("POST /v1/logout", s.logout)
 	s.mux.HandleFunc("GET /v1/files", s.authenticated(s.list))
 	s.mux.HandleFunc("PUT /v1/files/{id}", s.authenticated(s.upload))
 	s.mux.HandleFunc("HEAD /v1/files/{id}", s.authenticated(s.head))

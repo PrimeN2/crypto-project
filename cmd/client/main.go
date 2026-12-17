@@ -151,11 +151,18 @@ func (c *console) action(ctx context.Context, choice string) error {
 			})
 		}
 	case "9":
-		c.api.SignOut()
+		if !c.api.SignedIn() {
+			return errors.New("вход в аккаунт не выполнен")
+		}
 		c.mu.Lock()
 		c.cursor = ""
 		c.mu.Unlock()
-		c.print("Сеанс закрыт на клиенте.\n")
+		c.start(ctx, "Выход", func(ctx context.Context, _ client.Progress) (string, error) {
+			if err := c.api.SignOut(ctx); err != nil {
+				return "", fmt.Errorf("локальный сеанс закрыт, отзыв токена на сервере не подтверждён. %s", cleanError(err))
+			}
+			return "Сеанс завершён. Токен отозван.", nil
+		})
 	default:
 		if !c.api.SignedIn() {
 			return errors.New("сначала войдите командой 2")

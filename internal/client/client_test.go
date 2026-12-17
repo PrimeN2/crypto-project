@@ -119,6 +119,30 @@ func TestNetworkWorkflow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	other, err := New(testHTTP.URL, "", 256<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if err := other.Login(ctx, credentials); err != nil {
+		t.Fatal(err)
+	}
+	oldToken := alice.token
+	if err := alice.SignOut(ctx); err != nil || alice.SignedIn() {
+		t.Fatalf("logout: %v", err)
+	}
+	alice.token = oldToken
+	var apiErr *APIError
+	if _, err := alice.List(ctx, ""); !errors.As(err, &apiErr) || apiErr.Status != 401 {
+		t.Fatalf("revoked session: %v", err)
+	}
+	if _, err := other.List(ctx, ""); err != nil {
+		t.Fatalf("other session: %v", err)
+	}
+	testHTTP.Close()
+	if err := other.SignOut(ctx); err == nil || other.SignedIn() {
+		t.Fatalf("offline logout: %v", err)
+	}
 }
 
 type loseUploadResponse struct {

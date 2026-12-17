@@ -232,23 +232,43 @@ DELETE FROM sessions WHERE owner=? AND rowid NOT IN
 
 type protectedHandler func(http.ResponseWriter, *http.Request, int64)
 
+func sessionHash(r *http.Request) []byte {
+	raw, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !found || len(raw) != base64.RawURLEncoding.EncodedLen(32) {
+		return nil
+	}
+	var token [32]byte
+	n, err := base64.RawURLEncoding.Strict().Decode(token[:], []byte(raw))
+	if err != nil || n != len(token) {
+		return nil
+	}
+	digest := sha256.Sum256(token[:])
+	return digest[:]
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	digest := sessionHash(r)
+	if digest == nil {
+		unauthorized(w)
+		return
+	}
+	if _, err := s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", digest); err != nil {
+		s.failure(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) authenticated(next protectedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		raw, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !found || len(raw) != base64.RawURLEncoding.EncodedLen(32) {
+		digest := sessionHash(r)
+		if digest == nil {
 			unauthorized(w)
 			return
 		}
-		var token [32]byte
-		n, err := base64.RawURLEncoding.Strict().Decode(token[:], []byte(raw))
-		if err != nil || n != len(token) {
-			unauthorized(w)
-			return
-		}
-		digest := sha256.Sum256(token[:])
 		var owner int64
-		err = s.db.QueryRowContext(r.Context(), "SELECT owner FROM sessions WHERE token_hash=? AND expires>?",
-			digest[:], time.Now().Unix()).Scan(&owner)
+		err := s.db.QueryRowContext(r.Context(), "SELECT owner FROM sessions WHERE token_hash=? AND expires>?",
+			digest, time.Now().Unix()).Scan(&owner)
 		if errors.Is(err, sql.ErrNoRows) {
 			unauthorized(w)
 			return

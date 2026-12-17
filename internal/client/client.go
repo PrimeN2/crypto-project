@@ -122,9 +122,31 @@ func (c *Client) ActiveLogin() string {
 	return c.login
 }
 
-func (c *Client) SignOut() {
+func (c *Client) SignOut(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := c.request(ctx, "POST", "/v1/logout", nil, true)
+	if err != nil {
+		return err
+	}
+	c.clearSession(req)
+	resp, err := c.send(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return responseError(resp)
+	}
+	return nil
+}
+
+func (c *Client) clearSession(req *http.Request) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if req.Header.Get("Authorization") != "Bearer "+c.token {
+		return
+	}
 	c.token = ""
 	c.login = ""
 }
@@ -157,7 +179,7 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("не удалось связаться с сервером: %w", err)
 	}
 	if response.StatusCode == http.StatusUnauthorized && req.Header.Get("Authorization") != "" {
-		c.SignOut()
+		c.clearSession(req)
 	}
 	response.Body = &responseBody{ReadCloser: response.Body, ctx: ctx, cancel: cancel}
 	return response, nil
